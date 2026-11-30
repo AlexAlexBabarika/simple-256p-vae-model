@@ -3,7 +3,8 @@
 A small convolutional variational autoencoder (VAE) that squeezes a 256×256 RGB
 face image into a 50-number latent vector and rebuilds the image from it. It is
 a learning project: one PyTorch notebook, trained on CelebA, with the trained
-weights included.
+weights included. The notebook also has a codec that stores the latent vector
+as a file of about 30 bytes.
 
 ## What it showed
 
@@ -20,10 +21,19 @@ standard deviation over the faces:
 | Rate: KL term per face | 202.3 ± 17.7 bits (25.3 bytes, 0.0031 bits per pixel) |
 | Distortion: PSNR, decoded from the latent mean | 19.89 ± 1.96 dB |
 | Latent dimensions in use | 50 of 50, each costing 3.5 to 6.9 bits |
+| File size from the codec, grid width 0.2 | 29.5 ± 2.1 bytes (24 to 40) |
+| PSNR after the codec round trip | 19.83 ± 1.94 dB |
 
 The rate is what the loss charges for the latent, converted from nats to bits.
-It is the model's claim about what a face costs. Nothing is written to a file
-yet, so it is not a measured file size.
+It is the model's claim about what a face costs.
+
+The file size is measured. `compress` rounds each latent mean to a grid of
+width 0.2 and entropy-codes the integers under the N(0, 1) prior, using the
+range coder from the `constriction` library. `decompress` is given only the
+bytes, the model and the grid width. For all 5,000 faces it recovered exactly
+the integers that were encoded. The coder writes whole 32-bit words, so every
+file is a multiple of 4 bytes. How the file size relates to the rate above has
+not been analysed yet.
 
 The validation loss at the last epoch was 2,402.00 and the training loss
 2,183.26. The loss adds squared error to the KL term, so its value is not a
@@ -70,11 +80,15 @@ every cell. The data cell downloads CelebA (about 1.4 GB) to
 `~/datasets/celeba` on first use. If the download fails because of the Google
 Drive quota, put the CelebA files in that folder by hand.
 
-The training log should end with `val 2402.00` and the measurement cell should
-print the table above. Two full runs on the same Mac, the second in a clean
-environment built from `requirements.txt`, gave identical logs, figures and
-`model.ptk` bytes. Other hardware has not been tested and may differ slightly.
-The seed only fixes the numbers when the notebook is run from the top.
+The training log should end at or very near `val 2402.00`, and the measurement
+and codec cells should print the numbers in the table above.
+
+Runs on the same Mac (M2 Pro, MPS) usually repeat exactly, but not always. Of
+five full runs, three of them in clean environments built from
+`requirements.txt`, four produced a byte-identical `model.ptk`. The fifth
+drifted from epoch 22 and ended at `val 2402.07`, with the same rate, PSNR and
+file size to the digits shown. The cause is not known. Other hardware has not
+been tested. The seed only applies when the notebook is run from the top.
 
 ## Using the included weights
 
@@ -90,7 +104,7 @@ file. The image is centre-cropped to a square and resized to 256×256.
 
 | File | Contents |
 | --- | --- |
-| `vae_compressor.ipynb` | Model, training loop, reconstruction demo and measurements, with saved outputs |
+| `vae_compressor.ipynb` | Model, training loop, reconstruction demo, measurements and codec, with saved outputs |
 | `model.ptk` | Trained weights from the run recorded in the notebook, with its validation loss, loadable with `load_model()` |
 | `requirements.txt` | Package versions the notebook was last run with |
 
