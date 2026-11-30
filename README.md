@@ -21,7 +21,9 @@ standard deviation over the faces:
 | Rate: KL term per face | 202.3 ± 17.7 bits (25.3 bytes, 0.0031 bits per pixel) |
 | Distortion: PSNR, decoded from the latent mean | 19.89 ± 1.96 dB |
 | Latent dimensions in use | 50 of 50, each costing 3.5 to 6.9 bits |
-| File size from the codec, grid width 0.2 | 29.5 ± 2.1 bytes (24 to 40) |
+| Codec, one file per face, grid width 0.2 | 29.5 ± 2.1 bytes (24 to 40) |
+| Codec, all 5,000 faces in one stream | 219.90 bits per face (27.49 bytes) |
+| Predicted by the coding model | 219.90 ± 14.11 bits per face |
 | PSNR after the codec round trip | 19.83 ± 1.94 dB |
 
 The rate is what the loss charges for the latent, converted from nats to bits.
@@ -31,9 +33,19 @@ The file size is measured. `compress` rounds each latent mean to a grid of
 width 0.2 and entropy-codes the integers under the N(0, 1) prior, using the
 range coder from the `constriction` library. `decompress` is given only the
 bytes, the model and the grid width. For all 5,000 faces it recovered exactly
-the integers that were encoded. The coder writes whole 32-bit words, so every
-file is a multiple of 4 bytes. How the file size relates to the rate above has
-not been analysed yet.
+the integers that were encoded.
+
+The coder writes whole 32-bit words, so a single file is rounded up to a
+multiple of 4 bytes. That costs 16 bits per file on average: 29.5 bytes
+against a predicted 27.5. To take the padding out of the measurement, the
+notebook also codes all 5,000 faces into one stream, which is padded once. The
+prediction is the sum of -log2 P(k) over the same integers, with P(k) taken
+from the prior. The stream is 137,440 bytes, which is 38 bits longer than
+predicted in total, so predicted and actual size agree to within 0.01 bits per
+face.
+
+The codec's 219.90 bits per face is a different number from the 202.3-bit rate
+the loss claims. That gap has not been analysed yet.
 
 The validation loss at the last epoch was 2,402.00 and the training loss
 2,183.26. The loss adds squared error to the KL term, so its value is not a
@@ -84,8 +96,8 @@ The training log should end at or very near `val 2402.00`, and the measurement
 and codec cells should print the numbers in the table above.
 
 Runs on the same Mac (M2 Pro, MPS) usually repeat exactly, but not always. Of
-five full runs, three of them in clean environments built from
-`requirements.txt`, four produced a byte-identical `model.ptk`. The fifth
+six full runs, three of them in clean environments built from
+`requirements.txt`, five produced a byte-identical `model.ptk`. The other
 drifted from epoch 22 and ended at `val 2402.07`, with the same rate, PSNR and
 file size to the digits shown. The cause is not known. Other hardware has not
 been tested. The seed only applies when the notebook is run from the top.
